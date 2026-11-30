@@ -1,0 +1,722 @@
+% =====================================================================
+%  Reporte - Proyecto Parcial 2 (formato APA 7)
+%  CI/CD con GitHub Actions hacia AWS EC2, pruebas automatizadas
+%  (pytest + Playwright) y observabilidad con OpenObserve.
+%  Compilar con XeLaTeX dos veces:  xelatex reporte.tex && xelatex reporte.tex
+% =====================================================================
+\documentclass[12pt,letterpaper]{article}
+
+% ---------------- DATOS DE LA PORTADA (editar aquí) ----------------
+\newcommand{\institucion}{UNIVERSIDAD TECNOLÓGICA DE QUERÉTARO}
+\newcommand{\carrera}{Ingeniería en Desarrollo y Gestión de Software}
+\newcommand{\materia}{Gestión del Proceso de Desarrollo de Software (DevOps)}
+\newcommand{\profesor}{Ing. Emmanuel Martínez Hernández}
+\newcommand{\grupo}{IDGS16}
+\newcommand{\alumno}{Diego Garcia Martínez}
+\newcommand{\fecha}{30 de noviembre de 2026}
+% -------------------------------------------------------------------
+
+\usepackage[spanish,es-tabla,es-nodecimaldot,es-noshorthands]{babel}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{setspace}
+\usepackage{indentfirst}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% APA 7: interlineado doble, sangría de primera línea de 1.27 cm, fuente 12 pt, texto justificado
+\doublespacing
+\setlength{\parindent}{1.27cm}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{3em}
+\setlength{\headheight}{14pt}
+\graphicspath{{figuras/}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\MakeUppercase{CI/CD, pruebas automatizadas y observabilidad}}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+\definecolor{okgreen}{RGB}{30,123,52}
+\definecolor{failred}{RGB}{179,38,30}
+\definecolor{skipgray}{RGB}{120,120,120}
+\newcommand{\cumple}{\textcolor{okgreen}{\textbf{CUMPLE}}}
+\newcommand{\exito}{\textcolor{okgreen}{\textbf{success}}}
+\newcommand{\fallo}{\textcolor{failred}{\textbf{failure}}}
+\newcommand{\omitido}{\textcolor{skipgray}{\textbf{skipped}}}
+
+\usepackage{titlesec}
+\titleformat{\section}[block]{\normalfont\bfseries\centering}{}{0pt}{}
+\titleformat{\subsection}[block]{\normalfont\bfseries}{}{0pt}{}
+\titleformat{\subsubsection}[block]{\normalfont\bfseries\itshape}{}{0pt}{}
+\titlespacing*{\section}{0pt}{12pt}{0pt}
+\titlespacing*{\subsection}{0pt}{12pt}{0pt}
+\titlespacing*{\subsubsection}{0pt}{10pt}{0pt}
+
+\captionsetup[table]{position=above,labelfont=bf,labelsep=newline,justification=raggedright,singlelinecheck=false,font=normalsize}
+\captionsetup[figure]{position=above,labelfont=bf,labelsep=newline,justification=raggedright,singlelinecheck=false,font=normalsize}
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\tablaSencilla}{\begingroup\singlespacing\footnotesize}
+\newcommand{\finTablaSencilla}{\endgroup}
+
+% Figura con nota APA debajo
+\newcommand{\figura}[4][\textwidth]{%
+\begin{figure}[H]
+\centering
+\caption{#3}
+\label{fig:#2}
+\includegraphics[width=#1,height=0.72\textheight,keepaspectratio]{#2}
+\par\vspace{2pt}
+{\singlespacing\footnotesize\raggedright\textit{Nota.} #4\par}
+\end{figure}}
+
+\begin{document}
+
+% =====================================================================
+%  PORTADA INSTITUCIONAL
+% =====================================================================
+\pagenumbering{Alph}
+\thispagestyle{empty}
+\begin{titlepage}
+  \centering
+  \setstretch{1}
+  \IfFileExists{figuras/logo.png}{\includegraphics[height=3cm]{logo.png}\par\vspace{0.8cm}}{}
+  {\Large\bfseries \institucion\par}
+  \vspace{0.3cm}
+  {\large \carrera\par}
+  \vspace{1.3cm}
+  {\large Materia: \materia\par}
+  \vspace{0.8cm}
+  \rule{\textwidth}{1pt}\par\vspace{0.4cm}
+  {\LARGE\bfseries Proyecto Parcial 2:\par}
+  \vspace{0.3cm}
+  {\Large\bfseries Arquitectura de entrega continua (CI/CD) con GitHub Actions hacia AWS EC2, pruebas
+  automatizadas con pytest y Playwright, y observabilidad con OpenObserve\par}
+  \vspace{0.4cm}\rule{\textwidth}{1pt}\par
+  \vspace{1.3cm}
+  {\large \textbf{Alumno:}\par}
+  \vspace{0.2cm}
+  {\large \alumno\par}
+  \vspace{0.7cm}
+  {\large \textbf{Grupo:} \grupo\par}
+  \vspace{0.3cm}
+  {\large \textbf{Docente:} \profesor\par}
+  \vfill
+  {\large \fecha\par}
+\end{titlepage}
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+% =====================================================================
+\section{Introducción}
+% =====================================================================
+
+La entrega continua busca que cada cambio en el código llegue a producción de forma automática,
+repetible y segura. Para lograrlo no basta con automatizar el despliegue: el proceso debe detenerse
+cuando el cambio rompe algo y, una vez en producción, el equipo necesita información suficiente para
+saber cómo se comporta la aplicación y el servidor que la ejecuta. Estas tres piezas, pruebas
+automatizadas, despliegue condicionado y observabilidad, conforman el núcleo de una práctica DevOps
+madura (GitHub, 2026; OpenTelemetry Authors, 2026).
+
+En este proyecto se construyó un sistema web de administración de usuarios con las funciones de
+\textbf{inicio de sesión (Login)}, \textbf{registro (Register)} y \textbf{CRUD de usuarios}, y se le
+integró un flujo completo de CI/CD con \textbf{GitHub Actions}. Cada \texttt{git push} ejecuta una suite
+de \textbf{61 pruebas automatizadas}: 43 de backend con \textbf{pytest} y 18 de extremo a extremo con
+\textbf{Playwright}, que ejercitan la interfaz y la API sobre el sistema real levantado en contenedores.
+Solo cuando todas las pruebas aprueban, el pipeline se conecta por SSH a una instancia de
+\textbf{AWS EC2} y actualiza los contenedores; si alguna falla, el despliegue se bloquea.
+
+La aplicación desplegada se instrumentó con el estándar \textbf{OpenTelemetry (OTLP)} para enviar
+registros, métricas y trazas distribuidas a \textbf{OpenObserve}, que además recibe los resultados de
+cada ejecución del pipeline y las métricas de infraestructura de la instancia (CPU, memoria RAM, ancho
+de banda, disco y temperatura). Sobre estos datos se construyeron cuatro tableros y seis alertas
+operativas. El diseño sigue el diagrama propuesto en clase (Figura~\ref{fig:pizarron}), que incluye
+además Grafana con Prometheus como visualización complementaria y NGINX como proxy inverso.
+
+% =====================================================================
+\section{Objetivos}
+% =====================================================================
+
+\subsection{Objetivo general}
+
+Implementar un flujo automatizado de integración y despliegue continuo mediante GitHub Actions hacia
+una instancia de AWS EC2, condicionado a la aprobación de una suite de pruebas automatizadas de
+frontend y backend, e integrar OpenObserve como plataforma centralizada de monitoreo de la aplicación y
+de la infraestructura del servidor.
+
+\subsection{Objetivos específicos}
+
+\begin{itemize}
+  \item Desarrollar un sistema con Login, Register y CRUD de usuarios sobre una base de datos PostgreSQL.
+  \item Automatizar las pruebas del backend con pytest y las del frontend y la API con Playwright (RF-01).
+  \item Orquestar un pipeline que despliegue en EC2 únicamente cuando todas las pruebas aprueban (RF-02).
+  \item Transmitir a OpenObserve, por API HTTP/JSON, el resultado de cada ejecución y cada despliegue (RF-03).
+  \item Instrumentar la aplicación con OpenTelemetry para emitir logs, métricas y trazas (RF-04).
+  \item Monitorear CPU, RAM, ancho de banda y temperatura de la EC2 en un tablero de OpenObserve (RF-05).
+  \item Construir tableros y alertas operativas sobre los datos recolectados (RF-06).
+\end{itemize}
+
+% =====================================================================
+\section{Herramientas y entorno}
+% =====================================================================
+
+\begin{table}[H]
+\centering
+\caption{Herramientas y entorno de ejecución}
+\label{tab:herramientas}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+\textbf{Herramienta} & \textbf{Uso en el proyecto} \\
+\midrule
+Python 3.12 + Flask 3.1 & API REST (Login, Register, CRUD) con JWT y SQLAlchemy 2.0 \\
+PostgreSQL 17 & Base de datos de usuarios \\
+HTML, CSS y JavaScript & Frontend servido por NGINX \\
+NGINX 1.29 & Proxy inverso en \texttt{0.0.0.0:80} (frontend, \texttt{/api} y \texttt{/grafana}) \\
+pytest 9.2 + pytest-cov & 43 pruebas de backend con cobertura mínima de 70~\% \\
+Playwright 1.65 (pytest-playwright) & 18 pruebas de extremo a extremo de la interfaz y de la API \\
+GitHub Actions & Pipeline de CI/CD (pruebas, reporte, despliegue) \\
+Docker y Docker Compose & Contenedores de la aplicación y del monitoreo \\
+AWS EC2 (t3.small, Ubuntu 26.04) & Servidor de producción con IP elástica \\
+OpenTelemetry SDK 1.45 + Collector 0.130 & Instrumentación OTLP y recolección de telemetría \\
+OpenObserve 0.15 & Logs, métricas, trazas, tableros y alertas \\
+node-exporter 1.9 & Métricas de infraestructura del servidor \\
+Prometheus 3.5 + Grafana 12.1 & Visualización complementaria (indicada en el diagrama de clase) \\
+XeLaTeX (MiKTeX) & Compilación de este reporte en formato APA 7 \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+% =====================================================================
+\section{Arquitectura de la solución}
+% =====================================================================
+
+La Figura~\ref{fig:pizarron} muestra el diagrama acordado en clase. A la izquierda se indican los
+frameworks de prueba (pytest para el backend y Playwright para el frontend), al centro el pipeline de
+GitHub Actions, que reporta a OpenObserve los registros de las pruebas (tiempo de respuesta, código de
+estado, método de la API y marca de tiempo), y a la derecha la instancia EC2, de la que se observan RAM,
+CPU, ancho de banda y temperatura. También aparecen Grafana con Prometheus y NGINX como proxy inverso.
+
+\figura[0.85\textwidth]{pizarron}{Diagrama de arquitectura propuesto en clase}{Fotografía del pizarrón
+tomada en clase; es la referencia que guía toda la implementación.}
+
+La Figura~\ref{fig:arquitectura} presenta la arquitectura implementada y la Tabla~\ref{tab:mapeo}
+relaciona cada elemento del diagrama con su implementación en el repositorio.
+
+\begin{figure}[H]
+\centering
+\caption{Arquitectura implementada}
+\label{fig:arquitectura}
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize, node distance=4mm and 6mm,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=8mm, fill=white},
+  gh/.style={box, fill=blue!6}, ec2/.style={box, fill=orange!8}, obs/.style={box, fill=green!8},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+  \node[box] (dev) {Desarrollador\\\texttt{git push}};
+  \node[gh, right=of dev] (back) {Backend\\pytest (43)};
+  \node[gh, below=of back] (e2e) {Frontend E2E\\Playwright (18)};
+  \node[gh, right=9mm of back] (rep) {Reporte a\\OpenObserve\\(siempre)};
+  \node[gh, right=9mm of e2e] (dep) {Despliegue SSH\\(solo si todo pasa)};
+  \begin{scope}[on background layer]
+    \node[draw, dashed, rounded corners, fit=(back)(e2e)(rep)(dep), inner sep=3mm,
+          label={[font=\sffamily\scriptsize\bfseries]above:GitHub Actions}] (gha) {};
+  \end{scope}
+  \draw[arr] (dev) -- (back);
+  \draw[arr] (back) -- (rep); \draw[arr] (e2e) -- (rep);
+  \draw[arr] (back.south east) -- (dep.north west); \draw[arr] (e2e) -- (dep);
+
+  \node[ec2, below=16mm of e2e, xshift=-14mm] (nginx) {NGINX :80\\proxy inverso};
+  \node[ec2, right=of nginx] (api) {Backend Flask\\OpenTelemetry};
+  \node[ec2, right=of api] (db) {PostgreSQL};
+  \node[ec2, below=of nginx] (fe) {Frontend\\HTML/JS};
+  \node[ec2, below=of api] (col) {OTel Collector};
+  \node[ec2, below=of db] (ne) {node-exporter\\+ temperatura};
+  \node[obs, below=of col] (oo) {OpenObserve :5080\\tableros y alertas};
+  \node[obs, left=of oo] (gr) {Prometheus\\+ Grafana};
+  \begin{scope}[on background layer]
+    \node[draw, dashed, rounded corners, fit=(nginx)(db)(fe)(ne)(oo)(gr), inner sep=3mm,
+          label={[font=\sffamily\scriptsize\bfseries]below:AWS EC2 (Docker Compose)}] (ec2box) {};
+  \end{scope}
+  \draw[arr] (nginx) -- (api); \draw[arr] (api) -- (db); \draw[arr] (nginx) -- (fe);
+  \draw[arr] (api) -- node[right]{OTLP} (col); \draw[arr] (ne) -- (col);
+  \draw[arr] (col) -- (oo); \draw[arr] (col) -- (gr);
+  \draw[arr] (dep.south) -- ++(0,-6mm) -| (nginx.north);
+  \draw[arr] (rep.east) -- ++(24mm,0) |- (oo.east);
+\end{tikzpicture}
+\par\vspace{2pt}
+{\singlespacing\footnotesize\raggedright\textit{Nota.} Elaboración propia. El reporte de pruebas se envía
+siempre; el despliegue por SSH solo ocurre si los dos trabajos de pruebas terminan con éxito.\par}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Relación entre el diagrama de clase y la implementación}
+\label{tab:mapeo}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}p{4.6cm}Y@{}}
+\toprule
+\textbf{Elemento del diagrama} & \textbf{Implementación} \\
+\midrule
+Pytest $\rightarrow$ Back & \texttt{tests/backend/} (pytest, 43 pruebas, cobertura 89~\%) \\
+Playwright $\rightarrow$ Front & \texttt{tests/e2e/} (pytest-playwright, 18 pruebas de interfaz y API) \\
+GitHub Actions pipeline & \texttt{.github/workflows/ci-cd.yml} \\
+Logs ``Prueba Report'' & \texttt{scripts/report\_openobserve.py} $\rightarrow$ streams \texttt{cicd\_pipeline} y \texttt{cicd\_tests} \\
+T.R., StatusCode, API, Timestamp & Métricas \texttt{app\_requests}, \texttt{app\_request\_duration}, \texttt{app\_errors} y log \texttt{http\_request} por petición \\
+EC2: RAM, CPU, ancho de banda, Temp & node-exporter + \texttt{monitoring/temperature/temperature.sh} $\rightarrow$ OTel Collector $\rightarrow$ OpenObserve \\
+Open Observe & Contenedor \texttt{openobserve} en la EC2 (puerto 5080) \\
+Grafana + Prometheus & \texttt{monitoring/prometheus.yml} y \texttt{monitoring/grafana/} \\
+0.0.0.0 NGINX + proxy inverso & \texttt{nginx/default.conf} \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+% =====================================================================
+\section{Desarrollo}
+% =====================================================================
+
+\subsection{Sistema de usuarios}
+
+El backend es una API REST en Flask organizada en rutas (\texttt{auth}, \texttt{users} y
+\texttt{system}), un modelo \texttt{User} con SQLAlchemy y un módulo de seguridad que emite y valida
+tokens JWT. Las contraseñas se guardan con hash y todas las respuestas siguen el formato
+\texttt{\{"statusCode": ..., "data": ...\}} o \texttt{\{"statusCode": ..., "error": ...\}}. La
+Tabla~\ref{tab:endpoints} resume los endpoints. El frontend consta de tres páginas (Figuras~\ref{fig:app_login}
+a \ref{fig:app_users}) servidas por NGINX, que además envía las peticiones \texttt{/api/*} al backend.
+
+\begin{table}[H]
+\centering
+\caption{Endpoints de la API}
+\label{tab:endpoints}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}llcY@{}}
+\toprule
+\textbf{Método} & \textbf{Ruta} & \textbf{JWT} & \textbf{Descripción} \\
+\midrule
+GET & \texttt{/api/health} & -- & Estado del servicio, base de datos y commit desplegado \\
+POST & \texttt{/api/auth/register} & -- & Registro de cuenta (201) \\
+POST & \texttt{/api/auth/login} & -- & Inicio de sesión; devuelve el token \\
+GET & \texttt{/api/auth/me} & Sí & Usuario autenticado \\
+GET & \texttt{/api/users} & Sí & Listar usuarios \\
+GET & \texttt{/api/users/\{id\}} & Sí & Consultar un usuario (404 si no existe) \\
+POST & \texttt{/api/users} & Sí & Crear usuario (409 si el email ya existe) \\
+PUT & \texttt{/api/users/\{id\}} & Sí & Actualizar uno o varios campos \\
+DELETE & \texttt{/api/users/\{id\}} & Sí & Eliminar usuario (no puede eliminarse a sí mismo) \\
+GET & \texttt{/api/demo/error} & -- & Lanza una excepción controlada para demostrar la observabilidad \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+\figura[0.8\textwidth]{app_login}{Pantalla de inicio de sesión (Login)}{Captura del sistema desplegado
+en \url{http://3.19.115.122}.}
+
+\figura[0.8\textwidth]{app_register}{Pantalla de registro (Register)}{El registro valida la confirmación
+de la contraseña en el navegador y el resto de las reglas en la API.}
+
+\figura{app_users}{Administración de usuarios (CRUD)}{Formulario de alta y edición y tabla con las
+acciones Editar y Eliminar.}
+
+\subsection{Pruebas automatizadas (RF-01)}
+
+Las pruebas se dividen en dos suites que se ejecutan en trabajos paralelos del pipeline
+(Tabla~\ref{tab:pruebas}). La suite de backend usa el cliente de pruebas de Flask con una base de datos
+SQLite temporal y exige una cobertura mínima de 70~\%; la cobertura alcanzada es de 89~\%. La suite de
+Playwright se ejecuta contra el sistema real: el pipeline levanta NGINX, el backend y PostgreSQL con
+\texttt{docker compose up --wait} y Playwright controla Chromium para recorrer las pantallas, además de
+usar su cliente HTTP (\texttt{APIRequestContext}) para probar la API a través de NGINX (Microsoft, 2026).
+Los localizadores usan atributos \texttt{data-testid}, de modo que las pruebas no dependen de estilos.
+
+\begin{table}[H]
+\centering
+\caption{Suites de pruebas}
+\label{tab:pruebas}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}lcY@{}}
+\toprule
+\textbf{Archivo} & \textbf{Pruebas} & \textbf{Qué verifica} \\
+\midrule
+\texttt{tests/backend/test\_auth.py} & 20 & Registro, login, validaciones, token inválido o expirado, usuario inactivo \\
+\texttt{tests/backend/test\_users.py} & 17 & CRUD completo, email duplicado, campos no permitidos, 404, autoeliminación \\
+\texttt{tests/backend/test\_system.py} & 6 & Health, 404, 405, excepción controlada (500), codificación UTF-8 \\
+\texttt{tests/e2e/test\_auth\_ui.py} & 8 & Carga del login, login correcto e incorrecto, registro, contraseñas distintas, sesión y logout \\
+\texttt{tests/e2e/test\_users\_ui.py} & 5 & Crear, editar, eliminar y email duplicado desde la interfaz \\
+\texttt{tests/e2e/test\_api\_e2e.py} & 5 & Health con base de datos, JWT, 401, CRUD por API y frontend servido por NGINX \\
+\midrule
+\textbf{Total} & \textbf{61} & \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+\subsection{Pipeline de CI/CD y despliegue condicionado (RF-02)}
+
+El archivo \texttt{.github/workflows/ci-cd.yml} define cuatro trabajos (Tabla~\ref{tab:jobs}). Los
+dos trabajos de pruebas corren en paralelo; el de reporte depende de ambos con la condición
+\texttt{if: always()}, de modo que se ejecuta aunque fallen; y el de despliegue depende de ambos sin
+esa condición, por lo que GitHub Actions lo omite automáticamente si alguno falla. Así, un commit con
+errores nunca abre la conexión SSH hacia la EC2 (GitHub, 2026).
+
+\begin{table}[H]
+\centering
+\caption{Trabajos del pipeline}
+\label{tab:jobs}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}p{3.6cm}p{3.2cm}Y@{}}
+\toprule
+\textbf{Trabajo} & \textbf{Depende de} & \textbf{Acciones} \\
+\midrule
+Backend (pytest) & -- & flake8, pytest con cobertura $\geq$ 70~\%, reporte JUnit \\
+Frontend E2E (Playwright) & -- & \texttt{docker compose up}, Playwright con capturas y trazas en caso de fallo \\
+Reporte a OpenObserve & ambos, \texttt{always()} & Envía el resultado y cada prueba; si fallaron, registra \texttt{deploy\_blocked} \\
+Despliegue en AWS EC2 & ambos con éxito & SSH, \texttt{git reset} al commit, \texttt{docker compose up --build}, verificación y reversión automática si la nueva versión no responde; registra el evento \texttt{deploy} \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+Ningún dato sensible está en el código. Las credenciales se leen de los secretos del repositorio:
+\texttt{EC2\_HOST}, \texttt{EC2\_USER}, \texttt{EC2\_SSH\_KEY}, \texttt{OPENOBSERVE\_URL},
+\texttt{OPENOBSERVE\_USER} y \texttt{OPENOBSERVE\_PASSWORD}. En la EC2, las contraseñas viven en un
+archivo \texttt{.env} con permisos 600 que no se versiona.
+
+\subsection{Infraestructura en AWS EC2}
+
+Se lanzó una instancia \texttt{t3.small} (2 vCPU y 2~GiB de memoria) con Ubuntu Server 26.04 y un volumen
+gp3 de 20~GiB (Figuras~\ref{fig:aws_tipo_instancia} y \ref{fig:aws_almacenamiento}). El tamaño se eligió
+porque en la misma instancia corren la aplicación, PostgreSQL, OpenObserve, Prometheus, Grafana y el
+recolector; el script \texttt{scripts/setup\_ec2.sh} agrega además 2~GiB de memoria de intercambio. Se le
+asoció la IP elástica \texttt{3.19.115.122} para que la dirección no cambie al reiniciar
+(Figura~\ref{fig:aws_ip_elastica}). La Tabla~\ref{tab:sg} muestra las reglas del grupo de seguridad.
+
+\begin{table}[H]
+\centering
+\caption{Reglas de entrada del grupo de seguridad}
+\label{tab:sg}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}llY@{}}
+\toprule
+\textbf{Puerto} & \textbf{Origen} & \textbf{Uso} \\
+\midrule
+22 (SSH) & 0.0.0.0/0 & Conexión del pipeline (las IP de GitHub Actions son variables) \\
+80 (HTTP) & 0.0.0.0/0 & NGINX: frontend, API y Grafana en \texttt{/grafana} \\
+5080 & 0.0.0.0/0 & OpenObserve (interfaz web y API que usa el pipeline) \\
+3000 & 0.0.0.0/0 & Grafana directo (opcional) \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+\figura[0.9\textwidth]{aws_tipo_instancia}{Configuración de la instancia EC2}{Tipo \texttt{t3.small},
+AMI Ubuntu 26.04 y par de claves para la conexión SSH.}
+
+\figura[0.9\textwidth]{aws_almacenamiento}{Volumen raíz de la instancia}{Volumen gp3 de 20~GiB.}
+
+\figura[0.9\textwidth]{aws_sg_2}{Reglas del grupo de seguridad}{Reglas para los puertos 5080
+(OpenObserve) y 3000 (Grafana); las de 22 y 80 se muestran en la misma pantalla de configuración.}
+
+\figura{aws_ip_elastica}{IP elástica asociada a la instancia}{La dirección \texttt{3.19.115.122} queda
+asociada a la instancia \texttt{i-06a9cac94a53920ae}.}
+
+\subsection{Registro y trazabilidad del pipeline en OpenObserve (RF-03)}
+
+El script \texttt{scripts/report\_openobserve.py} se ejecuta dentro del pipeline y envía registros JSON a
+la API de ingesta de OpenObserve (\texttt{POST /api/default/<stream>/\_json}) con autenticación básica
+(OpenObserve, 2026). Cada ejecución genera un registro en el stream \texttt{cicd\_pipeline} con el
+evento (\texttt{tests}, \texttt{deploy} o \texttt{deploy\_blocked}), el resultado, el identificador del
+commit, la rama, el usuario ejecutor, el número de ejecución, el enlace a GitHub y el conteo de pruebas.
+Además, cada prueba individual se registra en \texttt{cicd\_tests} con su nombre, suite, estado,
+duración y mensaje de error (Figura~\ref{fig:oo_logs_pipeline}).
+
+\figura{oo_logs_pipeline}{Registros del pipeline en OpenObserve}{Stream \texttt{cicd\_pipeline}: se
+observan ejecuciones exitosas, la ejecución fallida del commit \texttt{70b1cf2} y su evento
+\texttt{deploy\_blocked}.}
+
+\subsection{Instrumentación de la aplicación con OpenTelemetry (RF-04)}
+
+El módulo \texttt{backend/app/telemetry.py} configura los tres proveedores del SDK de OpenTelemetry con
+exportadores OTLP/HTTP hacia el OTel Collector, que reenvía todo a OpenObserve (OpenTelemetry Authors, 2026):
+
+\begin{itemize}\sloppy
+  \item \textbf{Logs:} cada petición genera un registro estructurado con método, ruta, \texttt{statusCode},
+        tiempo de respuesta, IP y marca de tiempo; también se registran eventos de negocio (login,
+        registro, alta, edición y baja) y las excepciones no controladas con su tipo y traza de pila.
+        Cada log incluye el \texttt{trace\_id} para enlazarlo con su traza (Figura~\ref{fig:oo_logs_app}).
+  \item \textbf{Métricas:} \texttt{app\_requests} (contador por endpoint, método y \texttt{statusCode}),
+        \texttt{app\_request\_duration} (histograma de latencia en milisegundos) y \texttt{app\_errors}
+        (respuestas 4xx y 5xx). De ellas se derivan las peticiones por segundo, la latencia promedio y
+        p95 y la tasa de error por endpoint.
+  \item \textbf{Trazas:} la autoinstrumentación de Flask crea un span por petición y la de SQLAlchemy un
+        span hijo por cada conexión y consulta a PostgreSQL, por lo que se observa el ciclo de vida
+        completo de la petición (Figura~\ref{fig:oo_trace_detail}).
+\end{itemize}
+
+\figura{oo_logs_app}{Logs estructurados de la aplicación}{Cada registro contiene el endpoint, el
+\texttt{statusCode}, el tiempo de respuesta y el \texttt{trace\_id}.}
+
+\figura{oo_trace_detail}{Traza distribuida de una petición}{La petición \texttt{GET /api/users/<id>}
+contiene los spans hijos de la conexión y de las dos consultas \texttt{SELECT} a PostgreSQL.}
+
+\subsection{Monitoreo de la infraestructura (RF-05)}
+
+\texttt{node-exporter} se ejecuta con la red y los procesos del host para medir los recursos reales de
+la EC2. El OTel Collector lo consulta cada 15 segundos y envía las métricas a OpenObserve, donde el
+tablero \textit{SA - Infraestructura EC2} muestra CPU total y por modo, carga del sistema, memoria RAM
+(usada, caché, buffers y libre), memoria de intercambio, ancho de banda total y por interfaz, lectura y
+escritura de disco, conexiones TCP, tiempo encendida y temperatura (Figura~\ref{fig:oo_dash_infra}).
+
+En cuanto a la temperatura, las instancias EC2 virtualizadas no exponen sensores térmicos físicos al
+sistema operativo invitado: el único sensor visible (\texttt{nvme}) reporta $-273.15$~°C, es decir, el
+cero absoluto, lo que confirma que no hay lectura real. Por ello, \texttt{temperature.sh} usa el sensor
+cuando existe (\texttt{source="sensor"}) y, en caso contrario, publica una estimación calculada a partir
+del uso de CPU (35~°C en reposo más 0.45~°C por cada punto porcentual de CPU), etiquetada como
+\texttt{source="estimado"}.
+
+\figura{oo_dash_infra}{Tablero de infraestructura de la EC2 en OpenObserve}{CPU, RAM, disco,
+temperatura, tiempo encendida, conexiones TCP, carga, memoria, ancho de banda y disco.}
+
+\subsection{Tableros y alertas operativas (RF-06)}
+
+El script \texttt{scripts/openobserve\_setup.py} crea de forma reproducible, mediante la API de
+OpenObserve, los cuatro tableros de la Tabla~\ref{tab:tableros} y las seis alertas de la
+Tabla~\ref{tab:alertas}. Las alertas se evalúan cada minuto y notifican a un destino \textit{webhook}.
+
+\begin{table}[H]
+\centering
+\caption{Tableros de OpenObserve}
+\label{tab:tableros}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}p{4.2cm}Y@{}}
+\toprule
+\textbf{Tablero} & \textbf{Contenido} \\
+\midrule
+SA - Vista general & CPU, RAM, ancho de banda y temperatura, registros del pipeline y trazas HTTP en una sola pantalla \\
+SA - Infraestructura EC2 & 15 paneles de recursos del servidor \\
+SA - Aplicación & Indicadores, resumen por endpoint, peticiones por segundo, latencia promedio y p95, tasa de error, \texttt{statusCode}, logs por nivel, eventos de negocio, excepciones, consultas SQL y trazas \\
+SA - Pipeline CI/CD & Ejecuciones, porcentaje de éxito, despliegues exitosos y bloqueados, pruebas por ejecución, pruebas fallidas y más lentas \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Alertas operativas}
+\label{tab:alertas}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}p{4cm}Y@{}}
+\toprule
+\textbf{Alerta} & \textbf{Condición (ventana de 5 minutos)} \\
+\midrule
+\texttt{sa\_pipeline\_fallido} & Una ejecución del pipeline con resultado \texttt{failure} \\
+\texttt{sa\_errores\_5xx} & Tres o más excepciones o respuestas 5xx \\
+\texttt{sa\_cpu\_alta} & CPU de la EC2 $\geq$ 80~\% \\
+\texttt{sa\_ram\_alta} & Memoria RAM $\geq$ 85~\% \\
+\texttt{sa\_temperatura\_alta} & Temperatura $\geq$ 70~°C \\
+\texttt{sa\_latencia\_alta} & Latencia p95 de algún endpoint $\geq$ 1000~ms \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+\figura{oo_dash_app_1}{Tablero de la aplicación en OpenObserve (parte 1)}{Indicadores, resumen por
+endpoint, peticiones por segundo, latencia p95 y promedio, tasa de error y peticiones por
+\texttt{statusCode}.}
+
+\IfFileExists{figuras/oo_dash_app_2.png}{\figura{oo_dash_app_2}{Tablero de la aplicación en OpenObserve
+(parte 2)}{Peticiones y tiempo de respuesta en el tiempo, logs por nivel, eventos de negocio,
+excepciones y peticiones con error.}}{}
+
+\IfFileExists{figuras/oo_dash_app_3.png}{\figura{oo_dash_app_3}{Tablero de la aplicación en OpenObserve
+(parte 3)}{Consultas SQL obtenidas de las trazas, spans por operación, peticiones más lentas y trazas.}}{}
+
+\figura{oo_alerts}{Alertas configuradas en OpenObserve}{Las seis alertas activas.}
+
+\figura{grafana_dashboard}{Tablero complementario en Grafana}{Grafana, alimentado por Prometheus, muestra
+los mismos indicadores; se incluyó porque forma parte del diagrama de clase.}
+
+% =====================================================================
+\section{Resultados}
+% =====================================================================
+
+La Figura~\ref{fig:gh_actions_list} muestra el historial de ejecuciones del pipeline. Para comprobar los
+criterios de aceptación se realizaron tres \textit{push} consecutivos: uno válido, uno con un error
+intencional y uno de corrección (Tabla~\ref{tab:ejecuciones}).
+
+\begin{table}[H]
+\centering
+\caption{Ejecuciones utilizadas como evidencia}
+\label{tab:ejecuciones}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}clllY@{}}
+\toprule
+\textbf{\#} & \textbf{Commit} & \textbf{Pruebas} & \textbf{Despliegue} & \textbf{Descripción} \\
+\midrule
+2 & \texttt{507e92b} & \exito{} (61/61) & \exito{} & Tableros detallados y generador de tráfico \\
+3 & \texttt{70b1cf2} & \fallo{} (60/61) & \omitido{} & Error intencional: el botón ``Entrar'' cambia a ``Ingresar'' \\
+4 & \texttt{46e9604} & \exito{} (61/61) & \exito{} & Corrección del botón (revierte el error) \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+\figura{gh_actions_list}{Historial de ejecuciones en GitHub Actions}{Repositorio
+\url{https://github.com/diegogm13/PROYECTO-PARCIAL-2}.}
+
+\subsection{Criterio 1: commit con error intencional}
+
+En el commit \texttt{70b1cf2} se modificó el texto del botón de inicio de sesión. La prueba de Playwright
+\texttt{test\_pagina\_login\_carga} detectó el cambio (\textit{Locator expected to have text `Entrar'}),
+el trabajo de reporte registró en OpenObserve el resultado \texttt{failure} y el evento
+\texttt{deploy\_blocked}, y el trabajo de despliegue quedó como \textit{skipped}, por lo que no se abrió
+la conexión SSH (Figura~\ref{fig:gh_run_fail}). El endpoint \texttt{/api/health} siguió reportando el
+commit anterior, \texttt{507e92b}. La prueba fallida y su mensaje también quedaron en el tablero del
+pipeline (Figura~\ref{fig:oo_dash_pipeline}) y se activó la alerta \texttt{sa\_pipeline\_fallido}.
+
+\figura{gh_run_fail}{Ejecución con error intencional}{Playwright falla, el reporte a OpenObserve se
+ejecuta y el despliegue en AWS EC2 se omite.}
+
+\subsection{Criterio 2: commit válido}
+
+El commit \texttt{46e9604} revirtió el error. Las 61 pruebas aprobaron, el pipeline actualizó los
+contenedores en la EC2 y registró el evento \texttt{deploy} con resultado \texttt{success}
+(Figura~\ref{fig:gh_run_ok}). Después del despliegue, \texttt{/api/health} reportó el commit
+\texttt{46e9604}.
+
+\figura{gh_run_ok}{Ejecución exitosa con despliegue}{Los cuatro trabajos terminan con éxito.}
+
+\figura{oo_dash_pipeline}{Tablero del pipeline en OpenObserve}{Ejecuciones, porcentaje de éxito,
+despliegues exitosos y bloqueados, detalle por suite, prueba fallida y pruebas más lentas.}
+
+\subsection{Criterio 3: visualización simultánea en OpenObserve}
+
+El tablero \textit{SA - Vista general} reúne en una sola pantalla los registros de ejecución del pipeline,
+las trazas individuales de las peticiones HTTP y las gráficas de CPU, ancho de banda, temperatura y
+memoria RAM de la EC2 (Figura~\ref{fig:oo_dash_general}).
+
+\figura{oo_dash_general}{Vista general en OpenObserve (criterio de aceptación 3)}{Recursos de la EC2,
+registros del pipeline y trazas HTTP con sus spans SQL hijos.}
+
+\subsection{Matriz de cumplimiento}
+
+\begin{table}[H]
+\centering
+\caption{Cumplimiento de requerimientos y criterios}
+\label{tab:cumplimiento}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}Yl@{}}
+\toprule
+\textbf{Requerimiento} & \textbf{Evidencia} & \textbf{Estado} \\
+\midrule
+Login, Register, CRUD & Figuras \ref{fig:app_login}, \ref{fig:app_register} y \ref{fig:app_users} & \cumple \\
+RF-01 Pruebas & Tabla \ref{tab:pruebas}; 61 pruebas con pytest y Playwright & \cumple \\
+RF-02 Despliegue condicionado & Figuras \ref{fig:gh_run_fail} y \ref{fig:gh_run_ok} & \cumple \\
+RF-03 Trazabilidad CI/CD & Figuras \ref{fig:oo_logs_pipeline} y \ref{fig:oo_dash_pipeline} & \cumple \\
+RF-04 OpenTelemetry & Figuras \ref{fig:oo_logs_app}, \ref{fig:oo_trace_detail} y \ref{fig:oo_dash_app_1} & \cumple \\
+RF-05 Infraestructura & Figura \ref{fig:oo_dash_infra} & \cumple \\
+RF-06 Tableros y alertas & Tablas \ref{tab:tableros} y \ref{tab:alertas}; Figura \ref{fig:oo_alerts} & \cumple \\
+Criterio 1 & Figura \ref{fig:gh_run_fail}; evento \texttt{deploy\_blocked} & \cumple \\
+Criterio 2 & Figura \ref{fig:gh_run_ok}; evento \texttt{deploy} & \cumple \\
+Criterio 3 & Figura \ref{fig:oo_dash_general} & \cumple \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+% =====================================================================
+\section{Enlaces y credenciales}
+% =====================================================================
+
+\begin{table}[H]
+\centering
+\caption{Enlaces del proyecto}
+\label{tab:enlaces}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+\textbf{Recurso} & \textbf{Enlace} \\
+\midrule
+Repositorio & \url{https://github.com/diegogm13/PROYECTO-PARCIAL-2} \\
+Pipeline (GitHub Actions) & \url{https://github.com/diegogm13/PROYECTO-PARCIAL-2/actions} \\
+Sistema (servidor EC2) & \url{http://3.19.115.122} \\
+Estado de la API & \url{http://3.19.115.122/api/health} \\
+OpenObserve & \url{http://3.19.115.122:5080} \\
+Grafana & \url{http://3.19.115.122/grafana/} \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Credenciales de acceso}
+\label{tab:credenciales}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}lllY@{}}
+\toprule
+\textbf{Sistema} & \textbf{Usuario} & \textbf{Contraseña} & \textbf{Notas} \\
+\midrule
+Sistema de usuarios & \texttt{admin@sa.com} & \texttt{SaAdmin2026!} & Rol administrador; también se pueden registrar cuentas nuevas \\
+OpenObserve & \texttt{admin@sa.com} & \texttt{SaObserve2026!} & Tableros en el menú \textit{Dashboards} \\
+Grafana & \texttt{admin} & \texttt{SaGrafana2026!} & Tablero \textit{SA - EC2 y Aplicación} \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+% =====================================================================
+\section{Conclusiones}
+% =====================================================================
+
+El proyecto demuestra que el despliegue continuo es confiable solo si está condicionado por pruebas
+que reflejen el uso real del sistema. Al ejecutar Playwright contra la aplicación levantada en
+contenedores, un cambio aparentemente menor, el texto de un botón, bastó para detener el despliegue,
+registrar el incidente y mantener intacta la versión en producción. Con el commit de corrección, el
+mismo flujo actualizó la EC2 sin intervención manual y dejó constancia del despliegue.
+
+La observabilidad completó el ciclo: OpenObserve concentra en una sola plataforma los resultados del
+pipeline, los logs, las métricas y las trazas de la aplicación, y los recursos del servidor. Las trazas
+permiten seguir cada petición hasta sus consultas a PostgreSQL, y los logs comparten el identificador de
+traza, lo que reduce el tiempo para pasar de un error en un tablero a su causa. También se identificó
+una limitación de la nube pública: la temperatura física de una instancia virtualizada no es observable
+desde el sistema invitado, por lo que se documentó y se reemplazó por una estimación explícita.
+
+% =====================================================================
+\section*{Referencias}
+\addcontentsline{toc}{section}{Referencias}
+\begin{list}{}{\setlength{\leftmargin}{1.27cm}\setlength{\itemindent}{-1.27cm}\setlength{\itemsep}{0pt}}
+\item Amazon Web Services. (2026). \textit{Amazon EC2 instance types}. Documentación de AWS.
+      \url{https://aws.amazon.com/ec2/instance-types/}
+\item Docker Inc. (2026). \textit{Docker Compose overview}. Documentación de Docker.
+      \url{https://docs.docker.com/compose/}
+\item GitHub. (2026). \textit{Using jobs in a workflow}. GitHub Docs.
+      \url{https://docs.github.com/actions/using-jobs}
+\item Krekel, H., y colaboradores de pytest. (2026). \textit{pytest documentation}.
+      \url{https://docs.pytest.org/}
+\item Microsoft. (2026). \textit{Playwright for Python}. Documentación de Playwright.
+      \url{https://playwright.dev/python/docs/intro}
+\item OpenObserve. (2026). \textit{OpenObserve documentation: ingestion, dashboards and alerts}.
+      \url{https://openobserve.ai/docs/}
+\item OpenTelemetry Authors. (2026). \textit{OpenTelemetry Python}. Documentación de OpenTelemetry.
+      \url{https://opentelemetry.io/docs/languages/python/}
+\item Prometheus Authors. (2026). \textit{Node exporter}. Documentación de Prometheus.
+      \url{https://prometheus.io/docs/guides/node-exporter/}
+\end{list}
+
+\end{document}

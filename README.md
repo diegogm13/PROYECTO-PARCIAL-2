@@ -203,6 +203,14 @@ Alertas: pipeline fallido, 5xx/excepciones, CPU > 80 %, RAM > 85 %, temperatura 
 
 ## Demostración en clase
 
+**Tráfico para poblar las gráficas** (antes de mostrar OpenObserve):
+
+```bash
+python scripts/generar_trafico.py --url http://<IP_EC2> --password '<ADMIN_PASSWORD>' --minutos 5
+```
+
+Genera logins, CRUD completo, errores 4xx y algunas excepciones 500 (endpoint `/api/demo/error`).
+
 **Push con fallos** (criterio 1). Romper un componente visual, por ejemplo en `frontend/index.html`:
 
 ```html

@@ -98,13 +98,13 @@ def _fields(stream, stream_type, x=(), y=()):
     }
 
 
-def promql(layout, title, queries, unit="default", typ="line", w=24, h=9, desc="", legend=""):
+def promql(layout, title, queries, unit="default", typ="line", w=24, h=9, desc="", legend="", decimals=2):
     """queries: lista de (expr, leyenda) o una sola expr."""
     if isinstance(queries, str):
         queries = [(queries, legend)]
     return {
         "id": f"Panel_{layout.i + 1}", "type": typ, "title": title, "description": desc,
-        "config": {"show_legends": True, "legends_position": "bottom", "unit": unit, "decimals": 2,
+        "config": {"show_legends": True, "legends_position": "bottom", "unit": unit, "decimals": decimals,
                    "axis_border_show": False, "connect_nulls": True},
         "queryType": "promql",
         "queries": [{
@@ -119,7 +119,7 @@ def promql(layout, title, queries, unit="default", typ="line", w=24, h=9, desc="
 
 
 def sql(layout, title, query, stream, stream_type="logs", columns=(), typ="table", x=(), y=(), w=24, h=9,
-        desc=""):
+        desc="", decimals=None):
     if typ == "table":
         x, y = columns, ()
     elif typ == "metric":
@@ -127,7 +127,8 @@ def sql(layout, title, query, stream, stream_type="logs", columns=(), typ="table
     return {
         "id": f"Panel_{layout.i + 1}", "type": typ, "title": title, "description": desc,
         "config": {"show_legends": True, "legends_position": "bottom", "unit": "default",
-                   "decimals": 0 if typ == "table" else 2, "wrap_table_cells": True},
+                   "decimals": decimals if decimals is not None else (0 if typ in ("table", "metric") else 2),
+                   "wrap_table_cells": True},
         "queryType": "sql",
         "queries": [{
             "query": query, "vrlFunctionQuery": "", "customQuery": True,
@@ -258,9 +259,9 @@ def build_dashboards():
     dashboards.append(dashboard("SA - Vista general", overview, [
         promql(lay, "CPU (%)", CPU, "percent", typ="gauge", w=8, h=7),
         promql(lay, "RAM (%)", RAM, "percent", typ="gauge", w=8, h=7),
-        promql(lay, "Temperatura (°C)", TEMP, "celsius", typ="metric", w=8, h=7, desc=temp_desc),
+        promql(lay, "Temperatura (°C)", TEMP, "celsius", typ="metric", decimals=1, w=8, h=7, desc=temp_desc),
         sql(lay, "Peticiones HTTP", Q_TOTAL_REQ, "default", typ="metric", columns=("peticiones",), w=8, h=7),
-        sql(lay, "Tasa de error (%)", Q_ERR_PCT, "default", typ="metric", columns=("pct_error",), w=8, h=7),
+        sql(lay, "Tasa de error (%)", Q_ERR_PCT, "default", typ="metric", columns=("pct_error",), decimals=2, w=8, h=7),
         sql(lay, "Despliegues exitosos", Q_DEPLOY_OK, "cicd_pipeline", typ="metric", columns=("despliegues",),
             w=8, h=7),
         promql(lay, "Uso de CPU (%)", CPU, "percent", w=12, h=8, legend="CPU"),
@@ -271,7 +272,7 @@ def build_dashboards():
             w=48, h=9),
         sql(lay, "Trazas de las peticiones HTTP (span HTTP y spans SQL hijos)", Q_TRACES, "default", "traces",
             columns=Q_TRACES_COLS, w=48, h=10),
-    ], period="1h"))
+    ], period="6h"))
 
     # 2) Infraestructura EC2 (RF-05)
     lay = Layout()
@@ -279,7 +280,7 @@ def build_dashboards():
         promql(lay, "CPU (%)", CPU, "percent", typ="gauge", w=8, h=7),
         promql(lay, "RAM (%)", RAM, "percent", typ="gauge", w=8, h=7),
         promql(lay, "Disco usado (%)", DISK, "percent", typ="gauge", w=8, h=7),
-        promql(lay, "Temperatura (°C)", TEMP, "celsius", typ="metric", w=8, h=7, desc=temp_desc),
+        promql(lay, "Temperatura (°C)", TEMP, "celsius", typ="metric", decimals=1, w=8, h=7, desc=temp_desc),
         promql(lay, "Tiempo encendida (horas)", UPTIME_H, "default", typ="metric", w=8, h=7),
         promql(lay, "Conexiones TCP activas", TCP_EST, "default", typ="metric", w=8, h=7),
         promql(lay, "Uso de CPU total (%)", CPU, "percent", legend="CPU"),
@@ -305,10 +306,11 @@ def build_dashboards():
     lay = Layout()
     dashboards.append(dashboard("SA - Aplicación", "Métricas, logs y trazas de los endpoints (OpenTelemetry/OTLP)", [
         sql(lay, "Peticiones", Q_TOTAL_REQ, "default", typ="metric", columns=("peticiones",), w=8, h=6),
-        sql(lay, "Tasa de error (%)", Q_ERR_PCT, "default", typ="metric", columns=("pct_error",), w=8, h=6),
+        sql(lay, "Tasa de error (%)", Q_ERR_PCT, "default", typ="metric", columns=("pct_error",), decimals=2, w=8, h=6),
         sql(lay, "Errores 5xx", Q_5XX, "default", typ="metric", columns=("errores_5xx",), w=8, h=6),
-        sql(lay, "Latencia promedio (ms)", Q_AVG_MS, "default", typ="metric", columns=("promedio_ms",), w=8, h=6),
-        sql(lay, "Latencia p95 (ms)", Q_P95_MS, "default", typ="metric", columns=("p95_ms",), w=8, h=6),
+        sql(lay, "Latencia promedio (ms)", Q_AVG_MS, "default", typ="metric", columns=("promedio_ms",),
+            decimals=2, w=8, h=6),
+        sql(lay, "Latencia p95 (ms)", Q_P95_MS, "default", typ="metric", columns=("p95_ms",), decimals=2, w=8, h=6),
         sql(lay, "Trazas registradas", Q_TRACE_COUNT, "default", "traces", typ="metric", columns=("trazas",),
             w=8, h=6),
         sql(lay, "Resumen por endpoint (peticiones, latencia promedio/p95/máx, errores)", Q_ENDPOINTS, "default",
@@ -321,13 +323,13 @@ def build_dashboards():
         promql(lay, "Tasa de error HTTP por endpoint (%)", ERR, "percent", legend="{http_route}"),
         promql(lay, "Peticiones por statusCode (por segundo)", BY_STATUS, "default", typ="bar",
                legend="{http_status_code}"),
-        sql(lay, "Peticiones en el tiempo por tipo de respuesta", Q_REQ_TIME, "default", typ="area-stacked",
+        sql(lay, "Peticiones en el tiempo por tipo de respuesta", Q_REQ_TIME, "default", typ="line",
             x=("tiempo",), y=("exito_2xx", "cliente_4xx", "servidor_5xx")),
         sql(lay, "Tiempo de respuesta en el tiempo (ms)", Q_LAT_TIME, "default", typ="line",
             x=("tiempo",), y=("promedio_ms", "p95_ms", "max_ms")),
         sql(lay, "Total por statusCode", Q_STATUS_LOGS, "default", typ="bar", x=("status_code",),
             y=("peticiones",), w=16),
-        sql(lay, "Logs por nivel en el tiempo", Q_SEVERITY_TIME, "default", typ="stacked", x=("tiempo",),
+        sql(lay, "Logs por nivel en el tiempo", Q_SEVERITY_TIME, "default", typ="bar", x=("tiempo",),
             y=("info", "warning", "error"), w=16),
         sql(lay, "Eventos de negocio (login, registro, CRUD)", Q_BUSINESS, "default", typ="pie", x=("evento",),
             y=("total",), w=16),
@@ -352,7 +354,7 @@ def build_dashboards():
         sql(lay, "Ejecuciones de pruebas", Q_RUNS, "cicd_pipeline", typ="metric", columns=("ejecuciones",),
             w=12, h=6),
         sql(lay, "Éxito de las pruebas (%)", Q_SUCCESS_PCT, "cicd_pipeline", typ="metric",
-            columns=("pct_exito",), w=12, h=6),
+            columns=("pct_exito",), decimals=2, w=12, h=6),
         sql(lay, "Despliegues exitosos en EC2", Q_DEPLOY_OK, "cicd_pipeline", typ="metric",
             columns=("despliegues",), w=12, h=6),
         sql(lay, "Despliegues bloqueados", Q_BLOCKED, "cicd_pipeline", typ="metric", columns=("bloqueados",),
@@ -360,9 +362,9 @@ def build_dashboards():
         sql(lay, "Resultado de las pruebas", Q_PIPELINE_STATUS, "cicd_pipeline", typ="pie",
             x=("status",), y=("ejecuciones",), w=16),
         sql(lay, "Eventos del pipeline", Q_EVENTS, "cicd_pipeline", typ="bar", x=("event",), y=("total",), w=16),
-        sql(lay, "Pruebas por suite", Q_TESTS_SUITE, "cicd_tests", typ="stacked", x=("suite",),
+        sql(lay, "Pruebas por suite", Q_TESTS_SUITE, "cicd_tests", typ="bar", x=("suite",),
             y=("aprobadas", "fallidas"), w=16),
-        sql(lay, "Pruebas aprobadas y fallidas por ejecución", Q_TESTS_PER_RUN, "cicd_pipeline", typ="stacked",
+        sql(lay, "Pruebas aprobadas y fallidas por ejecución", Q_TESTS_PER_RUN, "cicd_pipeline", typ="bar",
             x=("ejecucion",), y=("aprobadas", "fallidas"), w=48),
         sql(lay, "Ejecuciones (commit, rama, usuario, resultado por suite)", Q_RUN_DETAIL, "cicd_pipeline",
             columns=Q_RUN_DETAIL_COLS, w=48, h=10),
