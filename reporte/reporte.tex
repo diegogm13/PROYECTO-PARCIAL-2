@@ -116,17 +116,16 @@
   automatizadas con pytest y Playwright, y observabilidad con OpenObserve\par}
   \vspace{0.4cm}\rule{\textwidth}{1pt}\par
   \vspace{1.3cm}
-  {\large \textbf{Alumno:}\par}
-  \vspace{0.2cm}
-  {\large \alumno\par}
-  \vspace{0.2cm}
-  {\large \textbf{Matrícula:} \matricula\par}
-  \vspace{0.2cm}
-  {\large \textbf{Correo institucional:} \texttt{\correo}\par}
-  \vspace{0.6cm}
-  {\large \textbf{Cuatrimestre:} \cuatrimestre\qquad \textbf{Grupo:} \grupo\par}
-  \vspace{0.3cm}
-  {\large \textbf{Docente:} \profesor\par}
+  {\large
+  \renewcommand{\arraystretch}{1.5}
+  \begin{tabular}{@{}r@{\hspace{0.6em}}l@{}}
+    \textbf{Alumno:}               & \alumno \\
+    \textbf{Matrícula:}            & \matricula \\
+    \textbf{Correo institucional:} & \correo \\
+    \textbf{Cuatrimestre:}         & \cuatrimestre \\
+    \textbf{Grupo:}                & \grupo \\
+    \textbf{Docente:}              & \profesor \\
+  \end{tabular}\par}
   \vfill
   {\large \lugar, a \fecha\par}
 \end{titlepage}
