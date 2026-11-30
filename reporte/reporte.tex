@@ -74,6 +74,29 @@
 \let\seccionOriginal\section
 \renewcommand{\section}{\clearpage\seccionOriginal}
 
+% Índices: secciones sin número visible pero incluidas en el índice
+\setcounter{secnumdepth}{0}
+\setcounter{tocdepth}{2}
+\addto\captionsspanish{%
+  \renewcommand{\contentsname}{Índice}%
+  \renewcommand{\listfigurename}{Índice de figuras}%
+  \renewcommand{\listtablename}{Índice de tablas}}
+\usepackage{tocloft}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftfigpresnum}{Figura~}
+\renewcommand{\cfttabpresnum}{Tabla~}
+\setlength{\cftfignumwidth}{5.2em}
+\setlength{\cfttabnumwidth}{4.8em}
+\renewcommand{\cftfigaftersnum}{.}
+\renewcommand{\cfttabaftersnum}{.}
+% tocloft redefine los títulos de los índices: se usa el formato APA de las secciones
+\renewcommand{\cfttoctitlefont}{\hfill\normalsize\bfseries}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\renewcommand{\cftloftitlefont}{\hfill\normalsize\bfseries}
+\renewcommand{\cftafterloftitle}{\hfill}
+\renewcommand{\cftlottitlefont}{\hfill\normalsize\bfseries}
+\renewcommand{\cftafterlottitle}{\hfill}
+
 \captionsetup[table]{position=above,labelfont=bf,labelsep=newline,justification=raggedright,singlelinecheck=false,font=normalsize}
 \captionsetup[figure]{position=above,labelfont=bf,labelsep=newline,justification=raggedright,singlelinecheck=false,font=normalsize}
 
@@ -129,6 +152,21 @@
   \vfill
   {\large \lugar, a \fecha\par}
 \end{titlepage}
+
+% =====================================================================
+%  ÍNDICES (numeración romana)
+% =====================================================================
+\pagenumbering{roman}
+\setcounter{page}{1}
+\begingroup
+\onehalfspacing
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables
+\endgroup
+\clearpage
 
 \pagenumbering{arabic}
 \setcounter{page}{1}
