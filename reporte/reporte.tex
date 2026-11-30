@@ -66,6 +66,10 @@
 \titlespacing*{\subsection}{0pt}{12pt}{0pt}
 \titlespacing*{\subsubsection}{0pt}{10pt}{0pt}
 
+% Cada sección principal (incluidas Referencias) comienza en una página nueva
+\let\seccionOriginal\section
+\renewcommand{\section}{\clearpage\seccionOriginal}
+
 \captionsetup[table]{position=above,labelfont=bf,labelsep=newline,justification=raggedright,singlelinecheck=false,font=normalsize}
 \captionsetup[figure]{position=above,labelfont=bf,labelsep=newline,justification=raggedright,singlelinecheck=false,font=normalsize}
 
