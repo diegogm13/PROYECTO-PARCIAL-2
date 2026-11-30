@@ -33,6 +33,7 @@ reporte/*.log
 reporte/*.out
 reporte/*.toc
 reporte/*.lof
+reporte/*.lot
 reporte/*.synctex.gz
 reporte/*.fls
 reporte/*.fdb_latexmk
