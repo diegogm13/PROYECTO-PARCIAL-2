@@ -39,6 +39,19 @@ P95 = "histogram_quantile(0.95, sum by (le, http_route) (rate(app_request_durati
 ERR = ("100 * sum by (http_route) (rate(app_errors[5m])) "
        "/ sum by (http_route) (rate(app_requests[5m]))")
 BY_STATUS = "sum by (http_status_code) (rate(app_requests[2m]))"
+RPS_TOTAL = "sum(rate(app_requests[2m]))"
+RPS_METHOD = "sum by (http_method) (rate(app_requests[2m]))"
+AVG_LAT = ("sum by (http_route) (rate(app_request_duration_sum[5m])) "
+           "/ sum by (http_route) (rate(app_request_duration_count[5m]))")
+CPU_MODE = 'avg by (mode) (rate(node_cpu_seconds_total{mode=~"user|system|iowait|steal|softirq"}[2m])) * 100'
+MEM_USED = "node_memory_memtotal_bytes - node_memory_memavailable_bytes"
+SWAP_USED = "node_memory_swaptotal_bytes - node_memory_swapfree_bytes"
+DISK_R = "sum(rate(node_disk_read_bytes_total[2m]))"
+DISK_W = "sum(rate(node_disk_written_bytes_total[2m]))"
+NET_DEV_RX = f"sum by (device) (rate(node_network_receive_bytes_total{{{NET}}}[2m]))"
+NET_DEV_TX = f"sum by (device) (rate(node_network_transmit_bytes_total{{{NET}}}[2m]))"
+UPTIME_H = "(node_time_seconds - node_boot_time_seconds) / 3600"
+TCP_EST = "node_netstat_tcp_currestab"
 
 
 def request(method, path, body=None):
@@ -109,6 +122,8 @@ def sql(layout, title, query, stream, stream_type="logs", columns=(), typ="table
         desc=""):
     if typ == "table":
         x, y = columns, ()
+    elif typ == "metric":
+        x, y = (), columns
     return {
         "id": f"Panel_{layout.i + 1}", "type": typ, "title": title, "description": desc,
         "config": {"show_legends": True, "legends_position": "bottom", "unit": "default",
@@ -125,94 +140,239 @@ def sql(layout, title, query, stream, stream_type="logs", columns=(), typ="table
     }
 
 
-def dashboard(title, description, panels):
+def dashboard(title, description, panels, period="30m"):
     return {
         "version": 5, "title": title, "description": description,
-        "defaultDatetimeDuration": {"type": "relative", "relativeTimePeriod": "30m", "startTime": 0, "endTime": 0},
+        "defaultDatetimeDuration": {"type": "relative", "relativeTimePeriod": period, "startTime": 0, "endTime": 0},
         "tabs": [{"tabId": "default", "name": "Default", "panels": panels}],
         "variables": {"list": [], "showDynamicFilters": False},
     }
 
 
 # --------------------------------------------------------------- queries SQL
-Q_PIPELINE = ('SELECT _timestamp, event, status, commit_short, branch, actor, tests_passed, tests_failed, '
-              'message FROM "cicd_pipeline" ORDER BY _timestamp DESC LIMIT 50')
+HTTP = "FROM \"default\" WHERE event = 'http_request'"
+IS_ERR = "CASE WHEN http_status_code >= 400 THEN 1 ELSE 0 END"
+
+# Aplicación (logs estructurados por petición)
+Q_TOTAL_REQ = f"SELECT count(*) AS peticiones {HTTP}"
+Q_ERR_PCT = f"SELECT round(100.0 * sum({IS_ERR}) / count(*), 2) AS pct_error {HTTP}"
+Q_5XX = "SELECT count(*) AS errores_5xx FROM \"default\" WHERE event = 'http_request' AND http_status_code >= 500"
+# Nota: OpenObserve rechaza round() sobre una única agregación (avg/max); se usa sum/count o sin round.
+Q_AVG_MS = f"SELECT round(sum(duration_ms) / count(*), 2) AS promedio_ms {HTTP}"
+Q_P95_MS = f"SELECT approx_percentile_cont(duration_ms, 0.95) AS p95_ms {HTTP}"
+Q_ENDPOINTS = (
+    "SELECT http_method, http_route, count(*) AS peticiones, round(avg(duration_ms), 2) AS promedio_ms, "
+    "round(approx_percentile_cont(duration_ms, 0.95), 2) AS p95_ms, round(max(duration_ms), 2) AS max_ms, "
+    f"sum({IS_ERR}) AS errores, round(100.0 * sum({IS_ERR}) / count(*), 2) AS pct_error "
+    f"{HTTP} GROUP BY http_method, http_route ORDER BY peticiones DESC")
+Q_ENDPOINTS_COLS = ("http_method", "http_route", "peticiones", "promedio_ms", "p95_ms", "max_ms", "errores",
+                    "pct_error")
+Q_REQ_TIME = (
+    "SELECT histogram(_timestamp) AS tiempo, "
+    "sum(CASE WHEN http_status_code < 400 THEN 1 ELSE 0 END) AS exito_2xx, "
+    "sum(CASE WHEN http_status_code >= 400 AND http_status_code < 500 THEN 1 ELSE 0 END) AS cliente_4xx, "
+    "sum(CASE WHEN http_status_code >= 500 THEN 1 ELSE 0 END) AS servidor_5xx "
+    f"{HTTP} GROUP BY tiempo ORDER BY tiempo")
+Q_LAT_TIME = (
+    "SELECT histogram(_timestamp) AS tiempo, round(avg(duration_ms), 2) AS promedio_ms, "
+    "round(approx_percentile_cont(duration_ms, 0.95), 2) AS p95_ms, round(max(duration_ms), 2) AS max_ms "
+    f"{HTTP} GROUP BY tiempo ORDER BY tiempo")
+Q_STATUS_LOGS = (f"SELECT CAST(http_status_code AS VARCHAR) AS status_code, count(*) AS peticiones {HTTP} "
+                 "GROUP BY status_code ORDER BY status_code")
+Q_SEVERITY_TIME = (
+    "SELECT histogram(_timestamp) AS tiempo, "
+    "sum(CASE WHEN severity = 'INFO' THEN 1 ELSE 0 END) AS info, "
+    "sum(CASE WHEN severity = 'WARNING' OR severity = 'WARN' THEN 1 ELSE 0 END) AS warning, "
+    "sum(CASE WHEN severity = 'ERROR' THEN 1 ELSE 0 END) AS error "
+    "FROM \"default\" GROUP BY tiempo ORDER BY tiempo")
+Q_BUSINESS = ("SELECT event AS evento, count(*) AS total FROM \"default\" WHERE event IN ('login_ok', "
+              "'login_failed', 'user_registered', 'user_created', 'user_updated', 'user_deleted') "
+              "GROUP BY event ORDER BY total DESC")
+Q_EXCEPTIONS = ("SELECT _timestamp, severity, exception_type, body, trace_id FROM \"default\" "
+                "WHERE event = 'unhandled_exception' ORDER BY _timestamp DESC LIMIT 50")
+Q_ERROR_REQS = ("SELECT _timestamp, http_method, http_route, http_status_code, duration_ms, client_ip, trace_id "
+                "FROM \"default\" WHERE event = 'http_request' AND http_status_code >= 400 "
+                "ORDER BY _timestamp DESC LIMIT 100")
+Q_REQUEST_LOGS = ("SELECT _timestamp, http_method, http_route, http_status_code, duration_ms, client_ip, trace_id "
+                  f"{HTTP} ORDER BY _timestamp DESC LIMIT 100")
+Q_REQUEST_COLS = ("_timestamp", "http_method", "http_route", "http_status_code", "duration_ms", "client_ip",
+                  "trace_id")
+
+# Trazas (duration en microsegundos)
+Q_TRACES = ("SELECT _timestamp, operation_name, http_status_code, round(duration / 1000.0, 3) AS duracion_ms, "
+            "trace_id, span_id, reference_parent_span_id AS span_padre FROM \"default\" "
+            "ORDER BY _timestamp DESC LIMIT 200")
+Q_TRACES_COLS = ("_timestamp", "operation_name", "http_status_code", "duracion_ms", "trace_id", "span_id",
+                 "span_padre")
+Q_SLOW = ("SELECT _timestamp, operation_name, http_status_code, round(duration / 1000.0, 2) AS duracion_ms, "
+          "trace_id FROM \"default\" WHERE http_route IS NOT NULL ORDER BY duration DESC LIMIT 20")
+Q_DB = ("SELECT db_operation, db_statement, count(*) AS ejecuciones, round(avg(duration) / 1000.0, 3) AS prom_ms, "
+        "round(max(duration) / 1000.0, 3) AS max_ms FROM \"default\" WHERE db_system IS NOT NULL "
+        "GROUP BY db_operation, db_statement ORDER BY ejecuciones DESC LIMIT 30")
+Q_SPANS_OP = ("SELECT operation_name, count(*) AS spans, round(avg(duration) / 1000.0, 3) AS prom_ms "
+              "FROM \"default\" GROUP BY operation_name ORDER BY spans DESC LIMIT 15")
+Q_TRACE_COUNT = "SELECT count(DISTINCT trace_id) AS trazas FROM \"default\""
+Q_DB_SPANS = "SELECT count(*) AS consultas_sql FROM \"default\" WHERE db_system IS NOT NULL"
+
+# Pipeline CI/CD
+Q_PIPELINE = ("SELECT _timestamp, event, status, commit_short, branch, actor, tests_passed, tests_failed, "
+              "message FROM \"cicd_pipeline\" ORDER BY _timestamp DESC LIMIT 50")
 Q_PIPELINE_COLS = ("_timestamp", "event", "status", "commit_short", "branch", "actor", "tests_passed",
                    "tests_failed", "message")
-Q_PIPELINE_STATUS = ('SELECT status, count(*) AS ejecuciones FROM "cicd_pipeline" WHERE event = \'tests\' '
-                     'GROUP BY status')
-Q_DEPLOYS = ('SELECT _timestamp, event, status, commit_short, actor, message FROM "cicd_pipeline" '
+Q_RUNS = "SELECT count(*) AS ejecuciones FROM \"cicd_pipeline\" WHERE event = 'tests'"
+Q_SUCCESS_PCT = ("SELECT round(100.0 * sum(CASE WHEN status = 'success' THEN 1 ELSE 0 END) / count(*), 1) "
+                 "AS pct_exito FROM \"cicd_pipeline\" WHERE event = 'tests'")
+Q_DEPLOY_OK = ("SELECT count(*) AS despliegues FROM \"cicd_pipeline\" "
+               "WHERE event = 'deploy' AND status = 'success'")
+Q_BLOCKED = "SELECT count(*) AS bloqueados FROM \"cicd_pipeline\" WHERE event = 'deploy_blocked'"
+Q_PIPELINE_STATUS = ("SELECT status, count(*) AS ejecuciones FROM \"cicd_pipeline\" WHERE event = 'tests' "
+                     "GROUP BY status")
+Q_EVENTS = "SELECT event, count(*) AS total FROM \"cicd_pipeline\" GROUP BY event ORDER BY total DESC"
+Q_TESTS_PER_RUN = ("SELECT concat(CAST(run_number AS VARCHAR), '-', commit_short) AS ejecucion, "
+                   "tests_passed AS aprobadas, tests_failed AS fallidas FROM \"cicd_pipeline\" "
+                   "WHERE event = 'tests' ORDER BY _timestamp")
+Q_RUN_DETAIL = ("SELECT _timestamp, run_number, commit_short, commit_message, branch, actor, suite_backend, "
+                "suite_e2e, status, tests_total, tests_passed, tests_failed, tests_duration_s, run_url "
+                "FROM \"cicd_pipeline\" WHERE event = 'tests' ORDER BY _timestamp DESC LIMIT 50")
+Q_RUN_DETAIL_COLS = ("_timestamp", "run_number", "commit_short", "commit_message", "branch", "actor",
+                     "suite_backend", "suite_e2e", "status", "tests_total", "tests_passed", "tests_failed",
+                     "tests_duration_s", "run_url")
+Q_DEPLOYS = ("SELECT _timestamp, event, status, commit_short, actor, message, run_url FROM \"cicd_pipeline\" "
              "WHERE event IN ('deploy', 'deploy_blocked') ORDER BY _timestamp DESC LIMIT 50")
-Q_FAILED_TESTS = ('SELECT _timestamp, commit_short, suite, test_name, test_message FROM "cicd_tests" '
+Q_FAILED_TESTS = ("SELECT _timestamp, commit_short, suite, test_name, test_message FROM \"cicd_tests\" "
                   "WHERE test_status = 'failed' ORDER BY _timestamp DESC LIMIT 50")
-Q_TRACES = ('SELECT _timestamp, operation_name, duration, trace_id, span_id FROM "default" '
-            'ORDER BY _timestamp DESC LIMIT 100')
-Q_REQUEST_LOGS = ('SELECT _timestamp, http_method, http_route, http_status_code, duration_ms, trace_id '
-                  "FROM \"default\" WHERE event = 'http_request' ORDER BY _timestamp DESC LIMIT 100")
-Q_EXCEPTIONS = ('SELECT _timestamp, severity, body, exception_type, trace_id FROM "default" '
-                "WHERE severity = 'ERROR' ORDER BY _timestamp DESC LIMIT 50")
-Q_STATUS_LOGS = ('SELECT http_status_code, count(*) AS peticiones FROM "default" '
-                 "WHERE event = 'http_request' GROUP BY http_status_code ORDER BY http_status_code")
+Q_SLOW_TESTS = ("SELECT test_name, round(avg(test_duration_s), 3) AS segundos FROM \"cicd_tests\" "
+                "GROUP BY test_name ORDER BY segundos DESC LIMIT 15")
+Q_TESTS_SUITE = ("SELECT suite, sum(CASE WHEN test_status = 'passed' THEN 1 ELSE 0 END) AS aprobadas, "
+                 "sum(CASE WHEN test_status = 'failed' THEN 1 ELSE 0 END) AS fallidas FROM \"cicd_tests\" "
+                 "GROUP BY suite")
 
 
 def build_dashboards():
     dashboards = []
+    temp_desc = "source=sensor si la instancia expone sensores; source=estimado (a partir del CPU) si no."
 
+    # 1) Vista general: criterio de aceptación 3 en una sola pantalla
     lay = Layout()
-    overview = "Pipeline CI/CD, trazas HTTP y recursos de la EC2 en una sola pantalla"
+    overview = "Pipeline CI/CD, trazas HTTP y recursos de la EC2 en una sola pantalla (criterio 3)"
     dashboards.append(dashboard("SA - Vista general", overview, [
-        promql(lay, "CPU (%)", CPU, "percent", w=12, h=8, legend="CPU"),
+        promql(lay, "CPU (%)", CPU, "percent", typ="gauge", w=8, h=7),
+        promql(lay, "RAM (%)", RAM, "percent", typ="gauge", w=8, h=7),
+        promql(lay, "Temperatura (°C)", TEMP, "celsius", typ="metric", w=8, h=7, desc=temp_desc),
+        sql(lay, "Peticiones HTTP", Q_TOTAL_REQ, "default", typ="metric", columns=("peticiones",), w=8, h=7),
+        sql(lay, "Tasa de error (%)", Q_ERR_PCT, "default", typ="metric", columns=("pct_error",), w=8, h=7),
+        sql(lay, "Despliegues exitosos", Q_DEPLOY_OK, "cicd_pipeline", typ="metric", columns=("despliegues",),
+            w=8, h=7),
+        promql(lay, "Uso de CPU (%)", CPU, "percent", w=12, h=8, legend="CPU"),
         promql(lay, "Memoria RAM (%)", RAM, "percent", w=12, h=8, legend="RAM"),
         promql(lay, "Ancho de banda (bytes/s)", [(RX, "Entrada RX"), (TX, "Salida TX")], "bps", w=12, h=8),
         promql(lay, "Temperatura (°C)", [("node_temperature_celsius", "{source}")], "celsius", w=12, h=8),
-        sql(lay, "Ejecuciones del pipeline", Q_PIPELINE, "cicd_pipeline", columns=Q_PIPELINE_COLS, w=48, h=10),
-        sql(lay, "Trazas de peticiones HTTP", Q_TRACES, "default", "traces",
-            columns=("_timestamp", "operation_name", "duration", "trace_id", "span_id"), w=48, h=10),
+        sql(lay, "Registros de ejecución del pipeline", Q_PIPELINE, "cicd_pipeline", columns=Q_PIPELINE_COLS,
+            w=48, h=9),
+        sql(lay, "Trazas de las peticiones HTTP (span HTTP y spans SQL hijos)", Q_TRACES, "default", "traces",
+            columns=Q_TRACES_COLS, w=48, h=10),
+    ], period="1h"))
+
+    # 2) Infraestructura EC2 (RF-05)
+    lay = Layout()
+    dashboards.append(dashboard("SA - Infraestructura EC2", "Consumo de recursos de la instancia EC2 (node-exporter)", [
+        promql(lay, "CPU (%)", CPU, "percent", typ="gauge", w=8, h=7),
+        promql(lay, "RAM (%)", RAM, "percent", typ="gauge", w=8, h=7),
+        promql(lay, "Disco usado (%)", DISK, "percent", typ="gauge", w=8, h=7),
+        promql(lay, "Temperatura (°C)", TEMP, "celsius", typ="metric", w=8, h=7, desc=temp_desc),
+        promql(lay, "Tiempo encendida (horas)", UPTIME_H, "default", typ="metric", w=8, h=7),
+        promql(lay, "Conexiones TCP activas", TCP_EST, "default", typ="metric", w=8, h=7),
+        promql(lay, "Uso de CPU total (%)", CPU, "percent", legend="CPU"),
+        promql(lay, "CPU por modo (%)", CPU_MODE, "percent", typ="area-stacked", legend="{mode}",
+               desc="user, system, iowait, steal y softirq"),
+        promql(lay, "Carga del sistema (load average)", [("node_load1", "1 min"), ("node_load5", "5 min"),
+                                                         ("node_load15", "15 min")], "default"),
+        promql(lay, "Memoria RAM (bytes)", [(MEM_USED, "Usada"), ("node_memory_cached_bytes", "Caché"),
+                                            ("node_memory_buffers_bytes", "Buffers"),
+                                            ("node_memory_memfree_bytes", "Libre"),
+                                            ("node_memory_memtotal_bytes", "Total")], "bytes"),
+        promql(lay, "Ancho de banda total (bytes/s)", [(RX, "Entrada RX"), (TX, "Salida TX")], "bps"),
+        promql(lay, "Ancho de banda por interfaz (bytes/s)", [(NET_DEV_RX, "RX {device}"),
+                                                              (NET_DEV_TX, "TX {device}")], "bps"),
+        promql(lay, "Temperatura (°C)", [("node_temperature_celsius", "{source}")], "celsius", desc=temp_desc),
+        promql(lay, "Swap usado (bytes)", [(SWAP_USED, "Swap usado"), ("node_memory_swaptotal_bytes", "Total")],
+               "bytes"),
+        promql(lay, "Disco: lectura y escritura (bytes/s)", [(DISK_R, "Lectura"), (DISK_W, "Escritura")], "bps",
+               w=48),
     ]))
 
+    # 3) Aplicación (RF-04): métricas, logs y trazas por endpoint
     lay = Layout()
-    dashboards.append(dashboard("SA - Infraestructura EC2", "Consumo de recursos de la instancia EC2", [
-        promql(lay, "CPU actual (%)", CPU, "percent", typ="gauge", w=12, h=8),
-        promql(lay, "RAM actual (%)", RAM, "percent", typ="gauge", w=12, h=8),
-        promql(lay, "Temperatura actual (°C)", TEMP, "celsius", typ="metric", w=12, h=8,
-               desc="source=sensor si la instancia expone sensores; source=estimado (a partir del CPU) si no."),
-        promql(lay, "Disco usado (%)", DISK, "percent", typ="gauge", w=12, h=8),
-        promql(lay, "Uso de CPU (%)", CPU, "percent", legend="CPU"),
-        promql(lay, "Memoria RAM (bytes)", [
-            ("node_memory_memtotal_bytes - node_memory_memavailable_bytes", "Usada"),
-            ("node_memory_memtotal_bytes", "Total")], "bytes"),
-        promql(lay, "Ancho de banda (bytes/s)", [(RX, "Entrada RX"), (TX, "Salida TX")], "bps"),
-        promql(lay, "Temperatura (°C)", [("node_temperature_celsius", "{source}")], "celsius"),
-    ]))
-
-    lay = Layout()
-    dashboards.append(dashboard("SA - Aplicación", "Métricas, logs y trazas de los endpoints (OpenTelemetry)", [
+    dashboards.append(dashboard("SA - Aplicación", "Métricas, logs y trazas de los endpoints (OpenTelemetry/OTLP)", [
+        sql(lay, "Peticiones", Q_TOTAL_REQ, "default", typ="metric", columns=("peticiones",), w=8, h=6),
+        sql(lay, "Tasa de error (%)", Q_ERR_PCT, "default", typ="metric", columns=("pct_error",), w=8, h=6),
+        sql(lay, "Errores 5xx", Q_5XX, "default", typ="metric", columns=("errores_5xx",), w=8, h=6),
+        sql(lay, "Latencia promedio (ms)", Q_AVG_MS, "default", typ="metric", columns=("promedio_ms",), w=8, h=6),
+        sql(lay, "Latencia p95 (ms)", Q_P95_MS, "default", typ="metric", columns=("p95_ms",), w=8, h=6),
+        sql(lay, "Trazas registradas", Q_TRACE_COUNT, "default", "traces", typ="metric", columns=("trazas",),
+            w=8, h=6),
+        sql(lay, "Resumen por endpoint (peticiones, latencia promedio/p95/máx, errores)", Q_ENDPOINTS, "default",
+            columns=Q_ENDPOINTS_COLS, w=48, h=9),
         promql(lay, "Peticiones por segundo por endpoint", RPS, "default", legend="{http_method} {http_route}"),
+        promql(lay, "Peticiones por segundo por método", [(RPS_METHOD, "{http_method}"), (RPS_TOTAL, "Total")],
+               "default"),
         promql(lay, "Latencia p95 por endpoint (ms)", P95, "milliseconds", legend="{http_route}"),
+        promql(lay, "Latencia promedio por endpoint (ms)", AVG_LAT, "milliseconds", legend="{http_route}"),
         promql(lay, "Tasa de error HTTP por endpoint (%)", ERR, "percent", legend="{http_route}"),
-        promql(lay, "Peticiones por statusCode", BY_STATUS, "default", typ="bar", legend="{http_status_code}"),
-        sql(lay, "Peticiones por statusCode (logs)", Q_STATUS_LOGS, "default", typ="bar",
-            x=("http_status_code",), y=("peticiones",), w=16),
-        sql(lay, "Excepciones y errores", Q_EXCEPTIONS, "default",
-            columns=("_timestamp", "severity", "body", "exception_type", "trace_id"), w=32),
+        promql(lay, "Peticiones por statusCode (por segundo)", BY_STATUS, "default", typ="bar",
+               legend="{http_status_code}"),
+        sql(lay, "Peticiones en el tiempo por tipo de respuesta", Q_REQ_TIME, "default", typ="area-stacked",
+            x=("tiempo",), y=("exito_2xx", "cliente_4xx", "servidor_5xx")),
+        sql(lay, "Tiempo de respuesta en el tiempo (ms)", Q_LAT_TIME, "default", typ="line",
+            x=("tiempo",), y=("promedio_ms", "p95_ms", "max_ms")),
+        sql(lay, "Total por statusCode", Q_STATUS_LOGS, "default", typ="bar", x=("status_code",),
+            y=("peticiones",), w=16),
+        sql(lay, "Logs por nivel en el tiempo", Q_SEVERITY_TIME, "default", typ="stacked", x=("tiempo",),
+            y=("info", "warning", "error"), w=16),
+        sql(lay, "Eventos de negocio (login, registro, CRUD)", Q_BUSINESS, "default", typ="pie", x=("evento",),
+            y=("total",), w=16),
+        sql(lay, "Excepciones del sistema", Q_EXCEPTIONS, "default",
+            columns=("_timestamp", "severity", "exception_type", "body", "trace_id"), w=48, h=8),
+        sql(lay, "Peticiones con error (4xx / 5xx)", Q_ERROR_REQS, "default", columns=Q_REQUEST_COLS, w=48, h=9),
         sql(lay, "Últimas peticiones (endpoint, statusCode, tiempo de respuesta, timestamp)", Q_REQUEST_LOGS,
-            "default", columns=("_timestamp", "http_method", "http_route", "http_status_code", "duration_ms",
-                                "trace_id"), w=48, h=10),
+            "default", columns=Q_REQUEST_COLS, w=48, h=10),
+        sql(lay, "Consultas SQL a PostgreSQL (desde las trazas)", Q_DB, "default", "traces",
+            columns=("db_operation", "db_statement", "ejecuciones", "prom_ms", "max_ms"), w=48, h=9),
+        sql(lay, "Spans por operación", Q_SPANS_OP, "default", "traces", typ="h-bar", x=("operation_name",),
+            y=("spans",), w=24, h=9),
+        sql(lay, "Peticiones más lentas (trazas)", Q_SLOW, "default", "traces",
+            columns=("_timestamp", "operation_name", "http_status_code", "duracion_ms", "trace_id"), w=24, h=9),
         sql(lay, "Trazas (span por petición y por consulta SQL)", Q_TRACES, "default", "traces",
-            columns=("_timestamp", "operation_name", "duration", "trace_id", "span_id"), w=48, h=10),
+            columns=Q_TRACES_COLS, w=48, h=10),
     ]))
 
+    # 4) Pipeline CI/CD (RF-03)
     lay = Layout()
     dashboards.append(dashboard("SA - Pipeline CI/CD", "Resultados de GitHub Actions enviados por API HTTP/JSON", [
+        sql(lay, "Ejecuciones de pruebas", Q_RUNS, "cicd_pipeline", typ="metric", columns=("ejecuciones",),
+            w=12, h=6),
+        sql(lay, "Éxito de las pruebas (%)", Q_SUCCESS_PCT, "cicd_pipeline", typ="metric",
+            columns=("pct_exito",), w=12, h=6),
+        sql(lay, "Despliegues exitosos en EC2", Q_DEPLOY_OK, "cicd_pipeline", typ="metric",
+            columns=("despliegues",), w=12, h=6),
+        sql(lay, "Despliegues bloqueados", Q_BLOCKED, "cicd_pipeline", typ="metric", columns=("bloqueados",),
+            w=12, h=6),
         sql(lay, "Resultado de las pruebas", Q_PIPELINE_STATUS, "cicd_pipeline", typ="pie",
             x=("status",), y=("ejecuciones",), w=16),
-        sql(lay, "Despliegues en EC2", Q_DEPLOYS, "cicd_pipeline",
-            columns=("_timestamp", "event", "status", "commit_short", "actor", "message"), w=32),
-        sql(lay, "Ejecuciones (commit, rama, usuario, resultado)", Q_PIPELINE, "cicd_pipeline",
-            columns=Q_PIPELINE_COLS, w=48, h=10),
+        sql(lay, "Eventos del pipeline", Q_EVENTS, "cicd_pipeline", typ="bar", x=("event",), y=("total",), w=16),
+        sql(lay, "Pruebas por suite", Q_TESTS_SUITE, "cicd_tests", typ="stacked", x=("suite",),
+            y=("aprobadas", "fallidas"), w=16),
+        sql(lay, "Pruebas aprobadas y fallidas por ejecución", Q_TESTS_PER_RUN, "cicd_pipeline", typ="stacked",
+            x=("ejecucion",), y=("aprobadas", "fallidas"), w=48),
+        sql(lay, "Ejecuciones (commit, rama, usuario, resultado por suite)", Q_RUN_DETAIL, "cicd_pipeline",
+            columns=Q_RUN_DETAIL_COLS, w=48, h=10),
+        sql(lay, "Despliegues en EC2 (exitosos y bloqueados)", Q_DEPLOYS, "cicd_pipeline",
+            columns=("_timestamp", "event", "status", "commit_short", "actor", "message", "run_url"), w=48),
         sql(lay, "Pruebas fallidas", Q_FAILED_TESTS, "cicd_tests",
-            columns=("_timestamp", "commit_short", "suite", "test_name", "test_message"), w=48, h=10),
-    ]))
+            columns=("_timestamp", "commit_short", "suite", "test_name", "test_message"), w=48),
+        sql(lay, "Pruebas más lentas (segundos)", Q_SLOW_TESTS, "cicd_tests", typ="h-bar", x=("test_name",),
+            y=("segundos",), w=48, h=10),
+    ], period="7d"))
     return dashboards
 
 
