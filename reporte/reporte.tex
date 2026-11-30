@@ -153,6 +153,47 @@ operativas. El diseño sigue el diagrama propuesto en clase, que incluye
 además Grafana con Prometheus como visualización complementaria y NGINX como proxy inverso.
 
 % =====================================================================
+\section{Enlaces y credenciales}
+% =====================================================================
+
+\begin{table}[H]
+\centering
+\caption{Enlaces del proyecto}
+\label{tab:enlaces}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}lY@{}}
+\toprule
+\textbf{Recurso} & \textbf{Enlace} \\
+\midrule
+Repositorio & \url{https://github.com/diegogm13/PROYECTO-PARCIAL-2} \\
+Pipeline (GitHub Actions) & \url{https://github.com/diegogm13/PROYECTO-PARCIAL-2/actions} \\
+Sistema (servidor EC2) & \url{http://3.19.115.122} \\
+Estado de la API & \url{http://3.19.115.122/api/health} \\
+OpenObserve & \url{http://3.19.115.122:5080} \\
+Grafana & \url{http://3.19.115.122/grafana/} \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Credenciales de acceso}
+\label{tab:credenciales}
+\tablaSencilla
+\begin{tabularx}{\textwidth}{@{}lllY@{}}
+\toprule
+\textbf{Sistema} & \textbf{Usuario} & \textbf{Contraseña} & \textbf{Notas} \\
+\midrule
+Sistema de usuarios & \texttt{admin@sa.com} & \texttt{SaAdmin2026!} & Rol administrador; también se pueden registrar cuentas nuevas \\
+OpenObserve & \texttt{admin@sa.com} & \texttt{SaObserve2026!} & Tableros en el menú \textit{Dashboards} \\
+Grafana & \texttt{admin} & \texttt{SaGrafana2026!} & Tablero \textit{SA - EC2 y Aplicación} \\
+\bottomrule
+\end{tabularx}
+\finTablaSencilla
+\end{table}
+
+% =====================================================================
 \section{Objetivos}
 % =====================================================================
 
@@ -635,47 +676,6 @@ RF-06 Tableros y alertas & Tablas \ref{tab:tableros} y \ref{tab:alertas}; Figura
 Criterio 1 & Figura \ref{fig:gh_run_fail}; evento \texttt{deploy\_blocked} & \cumple \\
 Criterio 2 & Figura \ref{fig:gh_run_ok}; evento \texttt{deploy} & \cumple \\
 Criterio 3 & Figura \ref{fig:oo_dash_general} & \cumple \\
-\bottomrule
-\end{tabularx}
-\finTablaSencilla
-\end{table}
-
-% =====================================================================
-\section{Enlaces y credenciales}
-% =====================================================================
-
-\begin{table}[H]
-\centering
-\caption{Enlaces del proyecto}
-\label{tab:enlaces}
-\tablaSencilla
-\begin{tabularx}{\textwidth}{@{}lY@{}}
-\toprule
-\textbf{Recurso} & \textbf{Enlace} \\
-\midrule
-Repositorio & \url{https://github.com/diegogm13/PROYECTO-PARCIAL-2} \\
-Pipeline (GitHub Actions) & \url{https://github.com/diegogm13/PROYECTO-PARCIAL-2/actions} \\
-Sistema (servidor EC2) & \url{http://3.19.115.122} \\
-Estado de la API & \url{http://3.19.115.122/api/health} \\
-OpenObserve & \url{http://3.19.115.122:5080} \\
-Grafana & \url{http://3.19.115.122/grafana/} \\
-\bottomrule
-\end{tabularx}
-\finTablaSencilla
-\end{table}
-
-\begin{table}[H]
-\centering
-\caption{Credenciales de acceso}
-\label{tab:credenciales}
-\tablaSencilla
-\begin{tabularx}{\textwidth}{@{}lllY@{}}
-\toprule
-\textbf{Sistema} & \textbf{Usuario} & \textbf{Contraseña} & \textbf{Notas} \\
-\midrule
-Sistema de usuarios & \texttt{admin@sa.com} & \texttt{SaAdmin2026!} & Rol administrador; también se pueden registrar cuentas nuevas \\
-OpenObserve & \texttt{admin@sa.com} & \texttt{SaObserve2026!} & Tableros en el menú \textit{Dashboards} \\
-Grafana & \texttt{admin} & \texttt{SaGrafana2026!} & Tablero \textit{SA - EC2 y Aplicación} \\
 \bottomrule
 \end{tabularx}
 \finTablaSencilla
