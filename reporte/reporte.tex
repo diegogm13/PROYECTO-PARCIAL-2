@@ -149,7 +149,7 @@ La aplicación desplegada se instrumentó con el estándar \textbf{OpenTelemetry
 registros, métricas y trazas distribuidas a \textbf{OpenObserve}, que además recibe los resultados de
 cada ejecución del pipeline y las métricas de infraestructura de la instancia (CPU, memoria RAM, ancho
 de banda, disco y temperatura). Sobre estos datos se construyeron cuatro tableros y seis alertas
-operativas. El diseño sigue el diagrama propuesto en clase (Figura~\ref{fig:pizarron}), que incluye
+operativas. El diseño sigue el diagrama propuesto en clase, que incluye
 además Grafana con Prometheus como visualización complementaria y NGINX como proxy inverso.
 
 % =====================================================================
@@ -211,17 +211,14 @@ XeLaTeX (MiKTeX) & Compilación de este reporte en formato APA 7 \\
 \section{Arquitectura de la solución}
 % =====================================================================
 
-La Figura~\ref{fig:pizarron} muestra el diagrama acordado en clase. A la izquierda se indican los
-frameworks de prueba (pytest para el backend y Playwright para el frontend), al centro el pipeline de
-GitHub Actions, que reporta a OpenObserve los registros de las pruebas (tiempo de respuesta, código de
-estado, método de la API y marca de tiempo), y a la derecha la instancia EC2, de la que se observan RAM,
-CPU, ancho de banda y temperatura. También aparecen Grafana con Prometheus y NGINX como proxy inverso.
-
-\figura[0.85\textwidth]{pizarron}{Diagrama de arquitectura propuesto en clase}{Fotografía del pizarrón
-tomada en clase; es la referencia que guía toda la implementación.}
+El diagrama acordado en clase indica, a la izquierda, los frameworks de prueba (pytest para el backend
+y Playwright para el frontend); al centro, el pipeline de GitHub Actions, que reporta a OpenObserve los
+registros de las pruebas (tiempo de respuesta, código de estado, método de la API y marca de tiempo); y
+a la derecha, la instancia EC2, de la que se observan RAM, CPU, ancho de banda y temperatura. También
+incluye Grafana con Prometheus y NGINX como proxy inverso.
 
 La Figura~\ref{fig:arquitectura} presenta la arquitectura implementada y la Tabla~\ref{tab:mapeo}
-relaciona cada elemento del diagrama con su implementación en el repositorio.
+relaciona cada elemento del diagrama de clase con su implementación en el repositorio.
 
 \begin{figure}[H]
 \centering
